@@ -212,6 +212,13 @@ print.summary.rhierModel <- function(x, digits = 3, ...) {
 #' @param coefs Integer vector of coefficient indices for R^2. Default: all.
 #' @param r_verbose Print progress? Default FALSE.
 #' @param ... Ignored.
+#' @details
+#' For `rhierMnlRwMixture` fits with sign restrictions (`SignRes[k] != 0`),
+#' `beta_mean` averages `betadraw` on the restricted scale
+#' \eqn{\beta_{ik} = \mathrm{SignRes}_k \exp(\beta^*_{ik})}, whereas `r2`
+#' decomposes variance on the unrestricted normal scale
+#' \eqn{\beta^*_{ik} = \mu_k + \Delta_k(Z_i) + \varepsilon_{ik}} using
+#' \eqn{\mathrm{Var}(\Delta_k(Z_i))} and \eqn{\Sigma_{kk}}.
 #' @return An object of class `summary.rhierModel` with print method.
 #' @export
 summary.rhierMnlRwMixture <- function(object, Z = NULL, burn = 0,

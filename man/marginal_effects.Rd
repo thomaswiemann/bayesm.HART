@@ -47,4 +47,13 @@ varying a target covariate over a grid.
 This is a generic function. Method implementations are provided
 for \code{rhierMnlRwMixture}, \code{rhierLinearMixture}, and \code{rhierNegbinRw} (the
 direct-model subclasses inherit dispatch through their base classes).
+
+At each grid point, \code{marginal_effects()} averages \code{predict(..., type = "DeltaZ+mu")} (or \code{"DeltaZ"} when no intercept draw is stored) across the
+rows of \code{Z}. For \code{rhierMnlRwMixture} fits with sign restrictions
+(\code{SignRes[k] != 0}), these draws are on the unrestricted normal scale
+\eqn{\beta^*_{ik} = \log |\beta_{ik}|}, not the restricted part-worth
+scale \eqn{E[\beta_{ik} \mid Z_i] = \mathrm{SignRes}_k \exp(\Delta_k(Z_i)
+  + \mu_k + \tfrac{1}{2}\Sigma_{kk}(Z_i))}; when \code{SignRes[k] = -1}, larger
+values of \eqn{\Delta_k(Z) + \mu_k} correspond to more negative
+\eqn{\beta_{ik}}.
 }

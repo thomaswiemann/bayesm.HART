@@ -668,6 +668,13 @@ rhierMnlRwMixture=function(Data,Prior,Mcmc, r_verbose = TRUE, previous = NULL){
 #'     Each element `\\[[i]]`
 #'     is a 3D array `[T_i, p, ndraws_out]` of prior predictive choice
 #'     probabilities for prediction unit `i`.
+#' @details
+#' When `object$SignRes` is non-zero on coordinate `k`, the coefficient-level
+#' outputs (`"DeltaZ"`, `"DeltaZ+mu"`, `"SigmaZ"`) are on the unrestricted
+#' normal scale \eqn{\beta^*_{ik}}, matching `Deltadraw` and `nmix`. Predictive
+#' choice probabilities (`type = "choice_probs"` in `"prior"` and `"posterior"`
+#' modes) evaluate the logit likelihood at
+#' \eqn{\beta_{ik} = \mathrm{SignRes}_k \exp(\beta^*_{ik})}.
 #' @keywords internal
 #' @export
 predict.rhierMnlRwMixture <- function(object, newdata = NULL,

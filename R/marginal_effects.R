@@ -21,6 +21,16 @@
 #'   for `rhierMnlRwMixture`, `rhierLinearMixture`, and `rhierNegbinRw` (the
 #'   direct-model subclasses inherit dispatch through their base classes).
 #'
+#'   At each grid point, `marginal_effects()` averages `predict(..., type =
+#'   "DeltaZ+mu")` (or `"DeltaZ"` when no intercept draw is stored) across the
+#'   rows of `Z`. For `rhierMnlRwMixture` fits with sign restrictions
+#'   (`SignRes[k] != 0`), these draws are on the unrestricted normal scale
+#'   \eqn{\beta^*_{ik} = \log |\beta_{ik}|}, not the restricted part-worth
+#'   scale \eqn{E[\beta_{ik} \mid Z_i] = \mathrm{SignRes}_k \exp(\Delta_k(Z_i)
+#'   + \mu_k + \tfrac{1}{2}\Sigma_{kk}(Z_i))}; when `SignRes[k] = -1`, larger
+#'   values of \eqn{\Delta_k(Z) + \mu_k} correspond to more negative
+#'   \eqn{\beta_{ik}}.
+#'
 #' @return An object of class `"marginal_effects"`; see
 #'   `summary.marginal_effects()` for downstream summarization.
 #' @export

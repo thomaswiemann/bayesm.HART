@@ -526,3 +526,192 @@ test_that("SigmaZ helper errors include draw and unit context", {
     regexp = "SigmaZ prediction failed at draw 2, unit 1"
   )
 })
+
+# Sign restrictions ============================================================
+
+manual_prior_choice_probs <- function(fit, newdata, burn, nsim, seed) {
+  betabar <- predict(fit, newdata = list(Z = newdata$Z), type = "DeltaZ+mu",
+                     burn = burn, r_verbose = FALSE)
+  Sigma   <- predict(fit, newdata = list(Z = newdata$Z), type = "SigmaZ",
+                     burn = burn, r_verbose = FALSE)
+  npred    <- length(newdata$X)
+  nvar     <- dim(betabar)[2]
+  nd       <- dim(betabar)[3]
+  sign_res <- as.numeric(fit$SignRes)
+  sign_idx <- which(sign_res != 0)
+
+  set.seed(seed)
+  out <- vector("list", npred)
+  names(out) <- paste0("PredUnit_", seq_len(npred))
+  for (i in seq_len(npred)) {
+    X_i <- newdata$X[[i]]
+    arr <- array(0, dim = c(nrow(X_i) / newdata$p, newdata$p, nd))
+    for (d in seq_len(nd)) {
+      beta <- matrix(rnorm(nsim * nvar), nsim, nvar) %*% chol(Sigma[i, , , d]) +
+        matrix(betabar[i, , d], nsim, nvar, byrow = TRUE)
+      for (k in sign_idx) beta[, k] <- sign_res[k] * exp(beta[, k])
+      acc <- calculate_mnl_probs_from_beta(X_i, beta[1, ], newdata$p)
+      if (nsim > 1L) {
+        for (m in 2:nsim) {
+          acc <- acc + calculate_mnl_probs_from_beta(X_i, beta[m, ], newdata$p)
+        }#FOR
+      }#IF
+      arr[, , d] <- acc / nsim
+    }#FOR
+    out[[i]] <- arr
+  }#FOR
+  out
+}#MANUAL_PRIOR_CHOICE_PROBS
+
+test_that("prior choice_probs applies SignRes for HART, linear, and bayesm fits", {
+  sim <- sim_hier_mnl(
+    nlgt = 12L, nT = 5L, p = 3L, nz = 2L, nXa = 3L, nXd = 0L,
+    const = FALSE, beta_func_type = "custom",
+    beta_func_args = list(
+      func = function(z) c(-exp(0.4 * z[1]), exp(0.4 * z[2]), 0.3 * z[1])
+    ),
+    sigma_inv_diag = 4, seed = 2026L
+  )
+  sign_res <- c(-1, 1, 0)
+  mcmc     <- list(R = 20L, keep = 1L, nprint = 0L)
+  set.seed(101L)
+
+  utils::capture.output({
+    fit_hart <- rhierMnlRwMixture(
+      Data = sim,
+      Prior = list(ncomp = 1L, SignRes = sign_res,
+                   hart_model = "normalized", bart = list(num_trees = 5L)),
+      Mcmc = mcmc, r_verbose = FALSE
+    )
+    fit_direct <- rhierMnlRwMixture(
+      Data = sim,
+      Prior = list(ncomp = 1L, SignRes = sign_res,
+                   hart_model = "direct", hart_cov = "heteroskedastic",
+                   bart = list(num_trees = 5L), vartree = list(num_trees = 3L),
+                   phitree = list(num_trees = 3L)),
+      Mcmc = mcmc, r_verbose = FALSE
+    )
+    fit_linear <- rhierMnlRwMixture(
+      Data = sim,
+      Prior = list(ncomp = 1L, SignRes = sign_res),
+      Mcmc = mcmc, r_verbose = FALSE
+    )
+    fit_bayesm <- bayesm::rhierMnlRwMixture(
+      Data = sim[c("p", "lgtdata", "Z")],
+      Prior = list(ncomp = 1L, SignRes = sign_res),
+      Mcmc = mcmc
+    )
+  })
+  class(fit_bayesm) <- "rhierMnlRwMixture"
+
+  newdata <- list(
+    p = sim$p,
+    Z = sim$Z[1:3, , drop = FALSE] + 0.05,
+    X = lapply(sim$lgtdata[1:3], `[[`, "X")
+  )
+  fits <- list(hart = fit_hart, direct = fit_direct,
+               linear = fit_linear, bayesm = fit_bayesm)
+
+  for (nm in names(fits)) {
+    fit <- fits[[nm]]
+    set.seed(777L)
+    got  <- predict(fit, newdata = newdata, mode = "prior",
+                    type = "choice_probs", burn = 5L, nsim = 4L,
+                    r_verbose = FALSE)
+    want <- manual_prior_choice_probs(fit, newdata, burn = 5L, nsim = 4L,
+                                      seed = 777L)
+    expect_equal(got, want, tolerance = 1e-12, info = nm)
+
+    # Posterior mode evaluates at betadraw: log-probs sum to loglike.
+    post <- predict(fit, newdata = list(p = sim$p, nlgtdata = sim$lgtdata),
+                    mode = "posterior", type = "choice_probs",
+                    burn = 5L, r_verbose = FALSE)
+    kept <- 6:20
+    ll <- vapply(seq_along(kept), function(d) {
+      sum(vapply(seq_along(sim$lgtdata), function(i) {
+        y_i <- sim$lgtdata[[i]]$y
+        sum(log(post[[i]][cbind(seq_along(y_i), y_i, d)]))
+      }, numeric(1)))
+    }, numeric(1))
+    expect_equal(ll, as.numeric(fit$loglike[kept]), tolerance = 1e-12, info = nm)
+  }#FOR
+})
+
+test_that("prior choice_probs with all-zero or absent SignRes is unchanged", {
+  sim <- sim_hier_mnl(
+    nlgt = 12L, nT = 5L, p = 3L, nz = 2L, nXa = 1L, nXd = 0L,
+    const = TRUE, beta_func_type = "linear", seed = 2027L
+  )
+  mcmc <- list(R = 16L, keep = 1L, nprint = 0L)
+  utils::capture.output({
+    fit_hart <- rhierMnlRwMixture(
+      Data = sim,
+      Prior = list(ncomp = 1L, SignRes = c(0, 0, 0),
+                   hart_model = "normalized", bart = list(num_trees = 5L)),
+      Mcmc = mcmc, r_verbose = FALSE
+    )
+    fit_linear <- rhierMnlRwMixture(
+      Data = sim,
+      Prior = list(ncomp = 1L, SignRes = c(0, 0, 0)),
+      Mcmc = mcmc, r_verbose = FALSE
+    )
+  })
+  newdata <- list(
+    p = sim$p,
+    Z = sim$Z[1:2, , drop = FALSE],
+    X = lapply(sim$lgtdata[1:2], `[[`, "X")
+  )
+  for (fit in list(fit_hart, fit_linear)) {
+    set.seed(888L)
+    got  <- predict(fit, newdata = newdata, mode = "prior",
+                    type = "choice_probs", burn = 4L, nsim = 3L,
+                    r_verbose = FALSE)
+    want <- manual_prior_choice_probs(fit, newdata, burn = 4L, nsim = 3L,
+                                      seed = 888L)
+    expect_equal(got, want, tolerance = 1e-12)
+
+    fit_null <- fit
+    fit_null$SignRes <- NULL
+    set.seed(888L)
+    got_null <- predict(fit_null, newdata = newdata, mode = "prior",
+                        type = "choice_probs", burn = 4L, nsim = 3L,
+                        r_verbose = FALSE)
+    expect_identical(got, got_null)
+  }#FOR
+})
+
+test_that(".hart_predict_prior transforms before averaging on reduce = 'beta'", {
+  object <- list(
+    betadraw = array(0, dim = c(1L, 3L, 1L)),
+    SignRes  = c(-1, 1, 0),
+    nmix     = list(probdraw = matrix(1, 1L, 1L),
+                    compdraw = list(list(list(mu = c(0.4, -0.3, -0.2),
+                                              rooti = diag(c(0.5, 1.0, 2.0))))))
+  )
+  class(object) <- "rhierMnlRwMixture"
+  delta_z <- array(c(0.1, 0.2, 0.3), dim = c(1L, 3L, 1L))
+  newdata <- list(Z = matrix(0, 1L, 1L), X = list(diag(3L)))
+
+  set.seed(901L)
+  got <- bayesm.HART:::.hart_predict_prior(
+    object, newdata, delta_z, kept = 1L, nsim = 6L,
+    quantity = function(X_i, beta, ctx) as.numeric(X_i %*% beta),
+    reduce = "beta", label = "beta-reduce test", what = "newdata$X",
+    r_verbose = FALSE
+  )
+
+  Sigma <- solve(object$nmix$compdraw[[1]][[1]]$rooti %*%
+                 t(object$nmix$compdraw[[1]][[1]]$rooti))
+  set.seed(901L)
+  betastar <- matrix(rnorm(6L * 3L), 6L, 3L) %*% chol(Sigma) +
+    matrix(c(0.5, -0.1, 0.1), 6L, 3L, byrow = TRUE)
+  beta <- betastar
+  beta[, 1] <- -exp(beta[, 1])
+  beta[, 2] <-  exp(beta[, 2])
+  after_avg <- colMeans(betastar)
+  after_avg[1] <- -exp(after_avg[1])
+  after_avg[2] <-  exp(after_avg[2])
+
+  expect_equal(as.numeric(got[[1]]), colMeans(beta), tolerance = 1e-12)
+  expect_gt(max(abs(as.numeric(got[[1]]) - after_avg)), 0.1)
+})

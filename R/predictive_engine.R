@@ -63,15 +63,21 @@
   out
 }#.HART_PREDICT_POSTERIOR
 
-# Prior predictive at newdata: beta = Delta(Z_i) + mu + Sigma(Z_i)^{1/2} z,
-# nsim simulations per prediction unit and kept draw.  `reduce` is "quantity"
+# Prior predictive at newdata: betastar = Delta(Z_i) + mu + Sigma(Z_i)^{1/2} z,
+# beta_k = SignRes_k * exp(betastar_k) on restricted coordinates, nsim
+# simulations per prediction unit and kept draw.  `reduce` is "quantity"
 # (average the per-simulation quantity) or "beta" (average the simulated
 # coefficients, then evaluate once).
 .hart_predict_prior <- function(object, newdata, delta_z_array, kept, nsim,
                                 quantity, reduce, label, what, r_verbose,
                                 hetercov_comps = NULL,
                                 force_tree_eval = FALSE) {
-  nvar <- dim(object$betadraw)[2]
+  nvar     <- dim(object$betadraw)[2]
+  sign_res <- as.numeric(object$SignRes)
+  if (length(sign_res) > 0L && length(sign_res) != nvar)
+    stop(sprintf("length(object$SignRes) (%d) must equal nvar (%d).",
+                 length(sign_res), nvar))
+  sign_idx <- which(sign_res != 0)
   if (is.null(newdata$X) || !is.list(newdata$X))
     stop(sprintf("newdata$X must be provided as a list for %s.", label))
   npred <- length(newdata$X)
@@ -103,6 +109,7 @@
       ctx  <- list(s = kept[d], i = i, draw_idx = d, mode = "prior")
       eta  <- .hart_prior_eta(mu_kept[d, ], Sigma[min(i, n_sig), , , d], nsim)
       beta <- eta + matrix(delta_z_array[i, , d], nsim, nvar, byrow = TRUE)
+      for (k in sign_idx) beta[, k] <- sign_res[k] * exp(beta[, k])
       q <- if (identical(reduce, "beta")) {
         quantity(X_i, colMeans(beta), ctx)
       } else {

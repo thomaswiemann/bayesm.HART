@@ -33,3 +33,11 @@ An object of class \code{summary.rhierModel} with print method.
 Computes model diagnostics including acceptance rates, posterior mean betas,
 BART variable importance, and Bayesian R^2.
 }
+\details{
+For \code{rhierMnlRwMixture} fits with sign restrictions (\code{SignRes[k] != 0}),
+\code{beta_mean} averages \code{betadraw} on the restricted scale
+\eqn{\beta_{ik} = \mathrm{SignRes}_k \exp(\beta^*_{ik})}, whereas \code{r2}
+decomposes variance on the unrestricted normal scale
+\eqn{\beta^*_{ik} = \mu_k + \Delta_k(Z_i) + \varepsilon_{ik}} using
+\eqn{\mathrm{Var}(\Delta_k(Z_i))} and \eqn{\Sigma_{kk}}.
+}

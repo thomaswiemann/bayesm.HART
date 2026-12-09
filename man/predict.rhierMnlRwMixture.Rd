@@ -87,4 +87,12 @@ probabilities for prediction unit \code{i}.
 \description{
 Predict Method for rhierMnlRwMixture Objects
 }
+\details{
+When \code{object$SignRes} is non-zero on coordinate \code{k}, the coefficient-level
+outputs (\code{"DeltaZ"}, \code{"DeltaZ+mu"}, \code{"SigmaZ"}) are on the unrestricted
+normal scale \eqn{\beta^*_{ik}}, matching \code{Deltadraw} and \code{nmix}. Predictive
+choice probabilities (\code{type = "choice_probs"} in \code{"prior"} and \code{"posterior"}
+modes) evaluate the logit likelihood at
+\eqn{\beta_{ik} = \mathrm{SignRes}_k \exp(\beta^*_{ik})}.
+}
 \keyword{internal}
