@@ -41,9 +41,10 @@ for unit \code{i}. Also requires \code{newdata$p}, the number of alternatives.
 \item \code{"DeltaZ+mu"}: Expected part-worths plus the mean of the unobserved heterogeneity component, \eqn{\Delta(Z) + \mu_1}. The package supports only \code{ncomp = 1}.
 \item \code{"choice_probs"}: Predictive choice probabilities (use with
 \code{mode = "posterior"} or \code{mode = "prior"}).
-\item \code{"SigmaZ"}: Draws of the heteroscedastic covariance matrix \eqn{\Sigma(Z)}.
-Available only for models fit with \code{Prior$vartree} (class marker
-\code{"bayesm.HART.HeterCov"}).
+\item \code{"SigmaZ"}: Draws of the covariance matrix \eqn{\Sigma(Z)}. Under
+\code{hart_model = "direct"} with \code{hart_cov = "heteroskedastic"} these vary
+with \code{Z}; otherwise the single \eqn{\Sigma} draw is repeated on every
+row of \code{newdata$Z}.
 }}
 
 \item{burn}{Integer, number of initial MCMC draws to discard.}
@@ -60,8 +61,11 @@ per posterior draw for \code{mode = "prior"} and \code{type = "choice_probs"}.}
 
 \item{r_verbose}{Logical, print progress updates?}
 
+\item{force_tree_eval}{Logical. Evaluate the stored trees at \code{newdata$Z}
+even when the cached draws cover every row (default \code{FALSE}).}
+
 \item{...}{Additional arguments passed to underlying prediction functions
-(e.g., \code{mc.cores}, \code{verbose} for BART \code{DeltaZ} predictions via \code{pwbart}).}
+(e.g., \code{mc.cores}, \code{verbose} for tree-based \code{DeltaZ} predictions).}
 }
 \value{
 Depends on \code{type}:
@@ -82,5 +86,13 @@ probabilities for prediction unit \code{i}.
 }
 \description{
 Predict Method for rhierMnlRwMixture Objects
+}
+\details{
+When \code{object$SignRes} is non-zero on coordinate \code{k}, the coefficient-level
+outputs (\code{"DeltaZ"}, \code{"DeltaZ+mu"}, \code{"SigmaZ"}) are on the unrestricted
+normal scale \eqn{\beta^*_{ik}}, matching \code{Deltadraw} and \code{nmix}. Predictive
+choice probabilities (\code{type = "choice_probs"} in \code{"prior"} and \code{"posterior"}
+modes) evaluate the logit likelihood at
+\eqn{\beta_{ik} = \mathrm{SignRes}_k \exp(\beta^*_{ik})}.
 }
 \keyword{internal}

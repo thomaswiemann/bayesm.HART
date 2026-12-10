@@ -15,12 +15,12 @@
 \arguments{
 \item{object}{A fitted hierarchical model object.}
 
-\item{Z}{Optional matrix of unit-level characteristics for R² computation.
-If \code{NULL} and cached DeltaZ draws exist, in-sample R² is still computed.}
+\item{Z}{Optional matrix of unit-level characteristics for R^2 computation.
+If \code{NULL} and cached DeltaZ draws exist, in-sample R^2 is still computed.}
 
 \item{burn}{Number of initial draws to discard (thinned units).}
 
-\item{coefs}{Integer vector of coefficient indices for R². Default: all.}
+\item{coefs}{Integer vector of coefficient indices for R^2. Default: all.}
 
 \item{r_verbose}{Print progress? Default FALSE.}
 
@@ -31,5 +31,13 @@ An object of class \code{summary.rhierModel} with print method.
 }
 \description{
 Computes model diagnostics including acceptance rates, posterior mean betas,
-BART variable importance, and Bayesian R².
+BART variable importance, and Bayesian R^2.
+}
+\details{
+For \code{rhierMnlRwMixture} fits with sign restrictions (\code{SignRes[k] != 0}),
+\code{beta_mean} averages \code{betadraw} on the restricted scale
+\eqn{\beta_{ik} = \mathrm{SignRes}_k \exp(\beta^*_{ik})}, whereas \code{r2}
+decomposes variance on the unrestricted normal scale
+\eqn{\beta^*_{ik} = \mu_k + \Delta_k(Z_i) + \varepsilon_{ik}} using
+\eqn{\mathrm{Var}(\Delta_k(Z_i))} and \eqn{\Sigma_{kk}}.
 }

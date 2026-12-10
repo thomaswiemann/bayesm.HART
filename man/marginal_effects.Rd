@@ -7,13 +7,13 @@
 \alias{marginal_effects.rhierNegbinRw}
 \title{Calculate Marginal Effects for Hierarchical Models}
 \usage{
-marginal_effects(object, z_values, Z, burn = 0, verbose = TRUE, ...)
+marginal_effects(object, z_values, Z, burn = 0, r_verbose = TRUE, ...)
 
-\method{marginal_effects}{rhierMnlRwMixture}(object, z_values, Z, burn = 0, verbose = TRUE, ...)
+\method{marginal_effects}{rhierMnlRwMixture}(object, z_values, Z, burn = 0, r_verbose = TRUE, ...)
 
-\method{marginal_effects}{rhierLinearMixture}(object, z_values, Z, burn = 0, verbose = TRUE, ...)
+\method{marginal_effects}{rhierLinearMixture}(object, z_values, Z, burn = 0, r_verbose = TRUE, ...)
 
-\method{marginal_effects}{rhierNegbinRw}(object, z_values, Z, burn = 0, verbose = TRUE, ...)
+\method{marginal_effects}{rhierNegbinRw}(object, z_values, Z, burn = 0, r_verbose = TRUE, ...)
 }
 \arguments{
 \item{object}{A fitted hierarchical model object (e.g.,
@@ -31,7 +31,7 @@ number of columns as \code{z_values}.}
 \item{burn}{Non-negative integer. Number of initial MCMC draws to drop
 before averaging (default \code{0}).}
 
-\item{verbose}{Logical. Print progress per grid point (default \code{TRUE}).}
+\item{r_verbose}{Logical. Print progress per grid point (default \code{TRUE}).}
 
 \item{...}{Other arguments passed to methods.}
 }
@@ -46,5 +46,14 @@ varying a target covariate over a grid.
 \details{
 This is a generic function. Method implementations are provided
 for \code{rhierMnlRwMixture}, \code{rhierLinearMixture}, and \code{rhierNegbinRw} (the
-heter-cov subclasses inherit dispatch through their base classes).
+direct-model subclasses inherit dispatch through their base classes).
+
+At each grid point, \code{marginal_effects()} averages \code{predict(..., type = "DeltaZ+mu")} (or \code{"DeltaZ"} when no intercept draw is stored) across the
+rows of \code{Z}. For \code{rhierMnlRwMixture} fits with sign restrictions
+(\code{SignRes[k] != 0}), these draws are on the unrestricted normal scale
+\eqn{\beta^*_{ik} = \log |\beta_{ik}|}, not the restricted part-worth
+scale \eqn{E[\beta_{ik} \mid Z_i] = \mathrm{SignRes}_k \exp(\Delta_k(Z_i)
+  + \mu_k + \tfrac{1}{2}\Sigma_{kk}(Z_i))}; when \code{SignRes[k] = -1}, larger
+values of \eqn{\Delta_k(Z) + \mu_k} correspond to more negative
+\eqn{\beta_{ik}}.
 }
