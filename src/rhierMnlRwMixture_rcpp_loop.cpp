@@ -25,17 +25,18 @@ double llmnl_con(vec const& betastar, vec const& y, mat const& X, vec const& Sig
 
     int n = y.size();
     int j = X.n_rows / n;
-    mat Xbeta = X * beta;
+    vec Xbeta = X * beta;
 
-    vec xby = zeros<vec>(n);
-    vec denom = zeros<vec>(n);
-
-    for (int i = 0; i < n;i++) {
-        for (int p = 0;p < j;p++) denom[i] = denom[i] + exp(Xbeta[i * j + p]);
-        xby[i] = Xbeta[i * j + y[i] - 1];
+    double ll = 0.0;
+    for (int i = 0; i < n; i++) {
+        int base = i * j;
+        double max_u = Xbeta.subvec(base, base + j - 1).max();
+        double denom = 0.0;
+        for (int p = 0; p < j; p++) denom += exp(Xbeta[base + p] - max_u);
+        ll += (Xbeta[base + y[i] - 1] - max_u) - log(denom);
     }
 
-    return(sum(xby - log(denom)));
+    return ll;
 }
 
 mnlMetropOnceOut mnlMetropOnce_con(vec const& y, mat const& X, vec const& oldbeta,

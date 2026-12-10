@@ -738,3 +738,137 @@ test_that("rhierMnlRwMixture rejects ncomp > 1", {
     regexp = "Only ncomp = 1 is currently supported"
   )
 })
+
+# Degenerate unit start-up =====================================================
+
+test_that("degenerate short-panel units with SignRes run under linear and HART priors", {
+  set.seed(19L)
+  nlgt    <- 50L
+  p       <- 3L
+  Z       <- scale(matrix(rnorm(nlgt * 2L), nlgt, 2L), center = TRUE, scale = FALSE)
+  lgtdata <- vector("list", nlgt)
+
+  for (i in seq_len(nlgt)) {
+    if (i <= 24L) {
+      nT     <- 5L
+      prices <- cbind(runif(nT, 4.1, 4.8), runif(nT, 3.6, 4.2), runif(nT, 3.0, 3.5))
+      feat   <- matrix(rbinom(nT * p, 1L, 0.15), nT, p)
+      disp   <- matrix(rbinom(nT * p, 1L, 0.10), nT, p)
+      X      <- bayesm::createX(p, na = 3L, nd = NULL,
+                                Xa = cbind(prices, feat, disp), Xd = NULL, base = p)
+      y      <- rep(1L, nT)
+    } else if (i <= 38L) {
+      nT     <- if (i %% 2L == 0L) 2L else 3L
+      prices <- rbind(c(3.10, 4.20, 4.40),
+                      c(4.30, 3.20, 4.50),
+                      c(4.40, 4.30, 3.05))[seq_len(nT), , drop = FALSE] +
+        matrix(runif(nT * p, 0, 0.02), nT, p)
+      X <- bayesm::createX(p, na = 3L, nd = NULL,
+                           Xa = cbind(prices, matrix(0, nT, p * 2L)), Xd = NULL, base = p)
+      y <- apply(prices, 1L, which.min)
+    } else {
+      nT     <- 10L
+      prices <- matrix(runif(nT * p, 3.0, 5.0), nT, p)
+      feat   <- matrix(rbinom(nT * p, 1L, 0.20), nT, p)
+      disp   <- matrix(rbinom(nT * p, 1L, 0.15), nT, p)
+      X      <- bayesm::createX(p, na = 3L, nd = NULL,
+                                Xa = cbind(prices, feat, disp), Xd = NULL, base = p)
+      probs  <- bayesm.HART:::calculate_mnl_probs_from_beta(X, c(0.5, 0.2, -0.5, 0.5, 0.4), p)
+      y      <- apply(probs, 1L, function(pr) sample.int(p, 1L, prob = pr))
+    }#IFELSE
+    lgtdata[[i]] <- list(y = y, X = X)
+  }#FOR
+
+  Data     <- list(p = p, lgtdata = lgtdata, Z = Z)
+  sign_res <- c(0, 0, -1, 0, 0)
+  mcmc     <- list(R = 120L, keep = 1L, nprint = 0L)
+
+  set.seed(401L)
+  utils::capture.output(
+    fit_lin <- rhierMnlRwMixture(Data, list(ncomp = 1L, SignRes = sign_res),
+                                 mcmc, r_verbose = FALSE)
+  )
+  set.seed(402L)
+  utils::capture.output(
+    fit_hart <- rhierMnlRwMixture(
+      Data, list(ncomp = 1L, SignRes = sign_res,
+                 hart_model = "normalized", bart = list(num_trees = 10L)),
+      mcmc, r_verbose = FALSE
+    )
+  )
+
+  for (fit in list(fit_lin, fit_hart)) {
+    expect_true(all(is.finite(fit$betadraw)))
+    expect_true(all(fit$betadraw[, 3L, ] < 0))
+    expect_true(all(is.finite(fit$loglike)))
+    expect_true(all(vapply(fit$restart$preparation$hess,
+                           function(h) all(is.finite(h)), logical(1L))))
+  }#FOR
+})
+
+test_that("non-degenerate MNL start-up preserves betafmle, hess, and draws", {
+  sim <- sim_hier_mnl(
+    nlgt = 12L, nT = 10L, p = 3L, nz = 2L, nXa = 2L, nXd = 0L,
+    const = FALSE, beta_func_type = "custom",
+    beta_func_args = list(func = function(z) c(-exp(0.3 * z[1]), 0.4 * z[2])),
+    sigma_inv_diag = 4, seed = 314L
+  )
+  sign_res <- c(-1, 0)
+  ypooled  <- unlist(lapply(sim$lgtdata, `[[`, "y"))
+  Xpooled  <- do.call(rbind, lapply(sim$lgtdata, `[[`, "X"))
+
+  binit <- stats::optim(c(0, 0), bayesm.HART:::llmnl_con, method = "BFGS",
+                        control = list(fnscale = -1, reltol = 1e-6),
+                        X = Xpooled, y = ypooled, SignRes = c(0, 0))$par
+  binit[1L] <- 0
+  betapooled <- stats::optim(binit, bayesm.HART:::llmnl_con, method = "BFGS",
+                             control = list(fnscale = -1, reltol = 1e-6),
+                             X = Xpooled, y = ypooled, SignRes = sign_res)$par
+  hess_fn <- function(bs, y, X) {
+    b    <- c(-exp(bs[1L]), bs[2L])
+    Prob <- bayesm.HART:::calculate_mnl_probs_from_beta(X, b, 3L)
+    H    <- matrix(0, 2L, 2L)
+    for (t in seq_along(y)) {
+      Xt <- X[(3L * t - 2L):(3L * t), ]
+      H  <- H + crossprod(Xt, diag(Prob[t, ]) - outer(Prob[t, ], Prob[t, ])) %*% Xt
+    }#FOR
+    H * crossprod(t(c(-b[1L], 1)))
+  }#HESS_FN
+  rootH <- chol(hess_fn(betapooled, ypooled, Xpooled))
+  ll_fract <- function(b, y, X, wgt) {
+    z <- as.vector(rootH %*% (b - betapooled))
+    0.9 * bayesm.HART:::llmnl_con(b, y, X, sign_res) + 0.1 * wgt * (-0.5 * (z %*% z))
+  }#LL_FRACT
+
+  want_betafmle <- t(vapply(sim$lgtdata, function(u) {
+    stats::optim(betapooled, ll_fract, method = "BFGS",
+                 control = list(fnscale = -1, reltol = 1e-4),
+                 y = u$y, X = u$X, wgt = length(u$y) / length(ypooled))$par
+  }, numeric(2L)))
+  want_hess <- lapply(seq_along(sim$lgtdata), function(i) {
+    hess_fn(want_betafmle[i, ], sim$lgtdata[[i]]$y, sim$lgtdata[[i]]$X)
+  })#LAPPLY
+
+  set.seed(42L)
+  utils::capture.output(
+    fit <- rhierMnlRwMixture(sim, list(ncomp = 1L, SignRes = sign_res),
+                             list(R = 15L, keep = 1L, nprint = 0L), r_verbose = FALSE)
+  )
+  expect_equal(fit$restart$preparation$hess, want_hess, tolerance = 1e-12)
+
+  lgt_prep <- Map(function(u, h) c(u, list(converge = 1, hess = h)),
+                  sim$lgtdata, want_hess)
+  set.seed(42L)
+  direct <- bayesm.HART:::rhierMnlRwMixture_rcpp_loop(
+    lgt_prep, sim$Z, rep(0, 4L), 0.01 * diag(4L),
+    matrix(c(2, 0), nrow = 1L), matrix(0.1, 1L, 1L),
+    17, 17 * (diag(2L) - diag(c(TRUE, FALSE)) * 0.8),
+    2.38 / sqrt(2), 15L, 1L, 0L, TRUE,
+    matrix(0, 4L, 1L), 5, 1, want_betafmle, rep(1, 12L), sign_res,
+    "none", "heteroskedastic", list(0), list(), list(), NULL
+  )
+  expect_equal(unclass(fit$betadraw), direct$betadraw, tolerance = 1e-11)
+  expect_equal(fit$loglike, direct$loglike, tolerance = 1e-11)
+  expect_equal(as.numeric(fit$betadraw[1L, , 15L]),
+               c(-0.307801826536239, -1.19086464379141), tolerance = 1e-10)
+})

@@ -453,7 +453,7 @@ rhierMnlRwMixture=function(Data,Prior,Mcmc, r_verbose = TRUE, previous = NULL){
     k = ncol(X)
     Xbeta = X %*% beta
     Xbeta = matrix(Xbeta, byrow = T, ncol = j)
-    Xbeta = exp(Xbeta)
+    Xbeta = exp(Xbeta - apply(Xbeta, 1, max))
     iota = c(rep(1, j))
     denom = Xbeta %*% iota
     Prob = Xbeta/as.vector(denom)
@@ -530,8 +530,8 @@ rhierMnlRwMixture=function(Data,Prior,Mcmc, r_verbose = TRUE, previous = NULL){
     wgt=length(lgtdata[[i]]$y)/length(ypooled)
     out=optim(betapooled,llmnlFract,method="BFGS",control=list( fnscale=-1,trace=0,reltol=1e-4), 
               X=lgtdata[[i]]$X,y=lgtdata[[i]]$y,betapooled=betapooled,rootH=rootH,w=w,wgt=wgt,SignRes=SignRes)
-    if(out$convergence == 0) { 
-      hess=mnlHess_con(out$par,lgtdata[[i]]$y,lgtdata[[i]]$X,SignRes)                          
+    hess=mnlHess_con(out$par,lgtdata[[i]]$y,lgtdata[[i]]$X,SignRes)
+    if(out$convergence == 0 && all(is.finite(hess)) && all(abs(out$par[SignRes!=0]) <= 10)) { 
       lgtdata[[i]]=c(lgtdata[[i]],list(converge=1,betafmle=out$par,hess=hess)) }
     else
     { lgtdata[[i]]=c(lgtdata[[i]],list(converge=0,betafmle=c(rep(0,nvar)),
